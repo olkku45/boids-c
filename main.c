@@ -10,9 +10,14 @@ local flockmates
 https://en.wikipedia.org/wiki/Boids
 */
 
+// TO ADD:
+// predator boids, obstacles
+
 #include <stdlib.h>
 #include <time.h>
 #include <math.h>
+#include <stdbool.h>
+
 #include "raylib.h"
 #include "raymath.h"
 
@@ -21,21 +26,23 @@ https://en.wikipedia.org/wiki/Boids
 #define HEIGHT 720
 
 // amount of boids
-#define BOIDS_AMOUNT 100
+#define BOIDS_AMOUNT 150
 
 // how far a singular boid can 'see'
-#define RADIUS 100
+#define RADIUS 200
 
-// arbitrary boid size
-#define BOID_SIZE 9.0f
+// arbitrary boid size and speed
+#define BOID_SIZE 10.0f
+#define MAX_SPEED 4.0f
 
 // imagined boundary margin around the window, which the boids steer away from
 #define BOUNDARY_MARGIN 100.0f
-#define BOUNDARY_FORCE 0.2f
+#define BOUNDARY_FORCE 0.4f
 
 typedef struct {
 	Vector2 pos;
 	Vector2 vel;
+	bool isPredator;
 } Boid;
 
 Vector2 randomPos() {
@@ -64,7 +71,8 @@ int main() {
 	// apply random initial positions and velocities to boids
 	for (int i = 0; i < BOIDS_AMOUNT; i++) {
 		boids[i].pos = randomPos();
-		boids[i].vel = randomVel(-5.0, 5.0);
+		boids[i].vel = randomVel(-MAX_SPEED, MAX_SPEED);
+		boids[i].isPredator = (i < 3);
 	}
 
 	SetTargetFPS(60);
@@ -73,6 +81,8 @@ int main() {
 
 		BeginDrawing();
 		ClearBackground(DARKGRAY);
+
+		DrawRectangleLines(BOUNDARY_MARGIN / 2, BOUNDARY_MARGIN / 2, WIDTH - BOUNDARY_MARGIN, HEIGHT - BOUNDARY_MARGIN, GRAY);
 		
 		for (int i = 0; i < BOIDS_AMOUNT; i++) {
 			// define a boid
@@ -100,20 +110,27 @@ int main() {
 			// if there are other boids in the detection radius of a boid, apply rules
 			for (int j = 0; j < BOIDS_AMOUNT; j++) {
 				if (i != j) {
-					// distance between boid and its neighbor(s) in its radius
-					float distance = Vector2Distance(boids[i].pos, boids[j].pos);
+					if (boids[j].isPredator && Vector2Distance(boids[i].pos, boids[j].pos) < RADIUS) {
+						Vector2 fleeForce = Vector2Subtract(boids[i].pos, boids[j].pos);
+						fleeForce = Vector2Scale(Vector2Normalize(fleeForce), 0.25f);
+						boids[i].vel = Vector2Add(boids[i].vel, fleeForce);
 
-					if (Vector2Distance(boids[i].pos, boids[j].pos) < RADIUS) {
-						neighborCount++;
+					} else if (!boids[j].isPredator) {
+						// distance between boid and its neighbor(s) in its radius
+						float distance = Vector2Distance(boids[i].pos, boids[j].pos);
 
-						Vector2 diff = Vector2Subtract(boids[i].pos, boids[j].pos);
-						diff = Vector2Normalize(diff);
-						diff = Vector2Scale(diff, 1.0f / distance);
+						if (Vector2Distance(boids[i].pos, boids[j].pos) < RADIUS) {
+							neighborCount++;
 
-						// define separation, alignment and cohesion
-						separation = Vector2Add(separation, diff);
-						alignment = Vector2Add(alignment, boids[j].vel);
-						cohesion = Vector2Add(cohesion, boids[j].pos);
+							Vector2 diff = Vector2Subtract(boids[i].pos, boids[j].pos);
+							diff = Vector2Normalize(diff);
+							diff = Vector2Scale(diff, 1.0f / distance);
+
+							// define separation, alignment and cohesion
+							separation = Vector2Add(separation, diff);
+							alignment = Vector2Add(alignment, boids[j].vel);
+							cohesion = Vector2Add(cohesion, boids[j].pos);
+						}
 					}
 				}
 			}
@@ -137,11 +154,12 @@ int main() {
 
 			// limit speed of boids
 			float speed = Vector2Length(boids[i].vel);
-			if (speed > 5) {
-				boids[i].vel = Vector2Scale(Vector2Normalize(boids[i].vel), 5);
+			if (speed > MAX_SPEED) {
+				boids[i].vel = Vector2Scale(Vector2Normalize(boids[i].vel), MAX_SPEED);
 			}
 
-			DrawTriangle(ttip, tright, tleft, BLUE);
+			Color boidColor = boids[i].isPredator ? RED : BLUE;
+			DrawTriangle(ttip, tright, tleft, boidColor);
 
 			// add window bounds force
 			Vector2 boundaryForce = {0, 0};
