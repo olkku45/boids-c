@@ -10,9 +10,6 @@ local flockmates
 https://en.wikipedia.org/wiki/Boids
 */
 
-// TO ADD:
-// predator boids, obstacles
-
 #include <stdlib.h>
 #include <time.h>
 #include <math.h>
@@ -26,7 +23,7 @@ https://en.wikipedia.org/wiki/Boids
 #define HEIGHT 720
 
 // amount of boids
-#define BOIDS_AMOUNT 150
+#define BOIDS_AMOUNT 100
 
 // how far a singular boid can 'see'
 #define RADIUS 200
@@ -44,6 +41,11 @@ typedef struct {
 	Vector2 vel;
 	bool isPredator;
 } Boid;
+
+typedef struct {
+	Vector2 pos;
+	float radius;
+} Obstacle;
 
 Vector2 randomPos() {
 	Vector2 randomVector;
@@ -75,10 +77,15 @@ int main() {
 		boids[i].isPredator = (i < 3);
 	}
 
+	Obstacle obstacles[10];
+	int obstacleCount = 3;
+	obstacles[0] = (Obstacle){{400, 300}, 20};
+	obstacles[1] = (Obstacle){{800, 200}, 25};
+	obstacles[2] = (Obstacle){{600, 500}, 15};
+
 	SetTargetFPS(60);
 
 	while(!WindowShouldClose()) {
-
 		BeginDrawing();
 		ClearBackground(DARKGRAY);
 
@@ -107,7 +114,7 @@ int main() {
 			Vector2 cohesion = {0, 0};
 			int neighborCount = 0;
 
-			// if there are other boids in the detection radius of a boid, apply rules
+			// if there are other boids in the detection radius of a boid, apply boid rules
 			for (int j = 0; j < BOIDS_AMOUNT; j++) {
 				if (i != j) {
 					if (boids[j].isPredator && Vector2Distance(boids[i].pos, boids[j].pos) < RADIUS) {
@@ -133,6 +140,31 @@ int main() {
 						}
 					}
 				}
+			}
+
+			// obstacle avoidance
+			for (int k = 0; k < obstacleCount; k++) {
+			    float dist = Vector2Distance(boids[i].pos, obstacles[k].pos);
+
+			    // lighter avoidance when farther away
+			    if (dist < obstacles[k].radius + 200) {
+			    	Vector2 avoidForce = Vector2Subtract(boids[i].pos, obstacles[k].pos);
+
+			        if (Vector2Length(avoidForce) > 0) {
+			            avoidForce = Vector2Scale(Vector2Normalize(avoidForce), 0.05f);
+			            boids[i].vel = Vector2Add(boids[i].vel, avoidForce);
+			        }
+			    }
+
+			    // stronger avoidance up close
+			   	if (dist < obstacles[k].radius + 100) {
+			        Vector2 avoidForce = Vector2Subtract(boids[i].pos, obstacles[k].pos);
+
+			        if (Vector2Length(avoidForce) > 0) {
+			            avoidForce = Vector2Scale(Vector2Normalize(avoidForce), 0.30f);
+			            boids[i].vel = Vector2Add(boids[i].vel, avoidForce);
+			        }
+			    }
 			}
 
 			if (neighborCount > 0) {
@@ -181,11 +213,14 @@ int main() {
 
 			boids[i].pos.x += boids[i].vel.x;
 			boids[i].pos.y += boids[i].vel.y;
+
+			for (int k = 0; k < obstacleCount; k++) {
+			    DrawCircle(obstacles[k].pos.x, obstacles[k].pos.y, obstacles[k].radius, RED);
+			}
 		}
 
 		EndDrawing();
 	}
-
 
 	CloseWindow();
 
