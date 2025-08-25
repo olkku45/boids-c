@@ -16,10 +16,22 @@ https://en.wikipedia.org/wiki/Boids
 #include "raylib.h"
 #include "raymath.h"
 
+// dimensions of the window
 #define WIDTH 1280
 #define HEIGHT 720
-#define BOIDS_AMOUNT 50
-#define RADIUS 60
+
+// amount of boids
+#define BOIDS_AMOUNT 100
+
+// how far a singular boid can 'see'
+#define RADIUS 100
+
+// arbitrary boid size
+#define BOID_SIZE 9.0f
+
+// imagined boundary margin around the window, which the boids steer away from
+#define BOUNDARY_MARGIN 100.0f
+#define BOUNDARY_FORCE 0.2f
 
 typedef struct {
 	Vector2 pos;
@@ -49,6 +61,7 @@ int main() {
 
 	Boid boids[BOIDS_AMOUNT];
 
+	// apply random initial positions and velocities to boids
 	for (int i = 0; i < BOIDS_AMOUNT; i++) {
 		boids[i].pos = randomPos();
 		boids[i].vel = randomVel(-5.0, 5.0);
@@ -62,8 +75,9 @@ int main() {
 		ClearBackground(DARKGRAY);
 		
 		for (int i = 0; i < BOIDS_AMOUNT; i++) {
+			// define a boid
 			float angle = atan2f(boids[i].vel.y, boids[i].vel.x);
-			float size = 9.0f;
+			float size = BOID_SIZE;
 
 			Vector2 ttip = {
 				boids[i].pos.x + cosf(angle) * size,
@@ -78,30 +92,77 @@ int main() {
 				boids[i].pos.y + sinf(angle - 2.1f) * size * 0.5f
 			};
 
-			/*
-			pitää löytää tapa kattoa, onko boidin säteen sisällä muita boideja. 
-			*/
+			Vector2 separation = {0, 0};
+			Vector2 alignment = {0, 0};
+			Vector2 cohesion = {0, 0};
+			int neighborCount = 0;
 
+			// if there are other boids in the detection radius of a boid, apply rules
 			for (int j = 0; j < BOIDS_AMOUNT; j++) {
 				if (i != j) {
+					// distance between boid and its neighbor(s) in its radius
+					float distance = Vector2Distance(boids[i].pos, boids[j].pos);
+
 					if (Vector2Distance(boids[i].pos, boids[j].pos) < RADIUS) {
-						DrawCircle(boids[i].pos.x, boids[i].pos.y, RADIUS, GRAY);
+						neighborCount++;
+
+						Vector2 diff = Vector2Subtract(boids[i].pos, boids[j].pos);
+						diff = Vector2Normalize(diff);
+						diff = Vector2Scale(diff, 1.0f / distance);
+
+						// define separation, alignment and cohesion
+						separation = Vector2Add(separation, diff);
+						alignment = Vector2Add(alignment, boids[j].vel);
+						cohesion = Vector2Add(cohesion, boids[j].pos);
 					}
 				}
 			}
 
+			if (neighborCount > 0) {
+				// apply separation
+				separation = Vector2Scale(separation, 0.15f);
+				boids[i].vel = Vector2Add(boids[i].vel, separation);
+
+				// apply alignment
+				alignment = Vector2Scale(alignment, 1.0f / neighborCount);
+				alignment = Vector2Scale(Vector2Normalize(alignment), 0.05f);
+				boids[i].vel = Vector2Add(boids[i].vel, alignment);
+
+				// apply cohesion
+				cohesion = Vector2Scale(cohesion, 1.0f / neighborCount);
+				cohesion = Vector2Subtract(cohesion, boids[i].pos);
+				cohesion = Vector2Scale(Vector2Normalize(cohesion), 0.02f);
+				boids[i].vel = Vector2Add(boids[i].vel, cohesion);
+			}
+
+			// limit speed of boids
+			float speed = Vector2Length(boids[i].vel);
+			if (speed > 5) {
+				boids[i].vel = Vector2Scale(Vector2Normalize(boids[i].vel), 5);
+			}
+
 			DrawTriangle(ttip, tright, tleft, BLUE);
 
-			DrawCircleLines(boids[i].pos.x, boids[i].pos.y, RADIUS, RED);
+			// add window bounds force
+			Vector2 boundaryForce = {0, 0};
+
+			if (boids[i].pos.x < BOUNDARY_MARGIN) {
+				boundaryForce.x += BOUNDARY_FORCE;
+			}
+			if (boids[i].pos.x > WIDTH - BOUNDARY_MARGIN) {
+				boundaryForce.x -= BOUNDARY_FORCE;
+			}
+			if (boids[i].pos.y < BOUNDARY_MARGIN) {
+				boundaryForce.y += BOUNDARY_FORCE;
+			}
+			if (boids[i].pos.y > HEIGHT - BOUNDARY_MARGIN) {
+				boundaryForce.y -= BOUNDARY_FORCE;
+			}
+
+			boids[i].vel = Vector2Add(boids[i].vel, boundaryForce);
 
 			boids[i].pos.x += boids[i].vel.x;
 			boids[i].pos.y += boids[i].vel.y;
-
-			// crude window bounds check
-			if (boids[i].pos.x > WIDTH) {boids[i].pos.x = 0;}
-			if (boids[i].pos.x < 0) {boids[i].pos.x = WIDTH;}
-			if (boids[i].pos.y > HEIGHT) {boids[i].pos.y = 0;}
-			if (boids[i].pos.y < 0) {boids[i].pos.y = HEIGHT;}
 		}
 
 		EndDrawing();
